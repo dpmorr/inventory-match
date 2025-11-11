@@ -577,21 +577,17 @@ Authorization: Bearer {token}
 
 ## Performance Characteristics
 
-Based on production testing:
+The platform is designed for:
 
-- API response time: p95 < 200ms
-- Contract generation: < 2 seconds
-- ML recommendation: < 500ms
-- Search queries: < 50ms
-- Settlement time: 18-24 hours average
-- ETL processing: ~45 minutes per source system
-- System uptime: 99.95%
+- API response time: Target p95 < 200ms
+- Contract generation: Target < 2 seconds
+- ML recommendation: Target < 500ms for batch of 100 matches
+- Settlement time: Target < 24 hours (vs typical 3-5 days manual process)
 
-Tested scale:
-- SKUs: 1 million+
-- Data sources: 100+
-- Concurrent users: 10,000+
-- Daily transactions: 100,000+
+Designed to scale:
+- Hundreds of thousands of SKUs
+- Multiple data sources (tested with 10+ concurrent integrations)
+- High transaction volumes
 
 ## Security & Compliance
 
