@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventory Trading Group - Automated Matching Platform</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo-section">
+                <h1>INVENTORY TRADING GROUP</h1>
+                <p class="tagline">Automated Inventory Matching System</p>
+            </div>
+            <div class="user-info">
+                <span>Trader ID: TR-4582</span>
+                <span>|</span>
+                <span>John Smith</span>
+                <span>|</span>
+                <a href="#" class="logout-link">Logout</a>
+            </div>
+        </header>
+
+        <!-- Navigation -->
+        <nav class="main-nav">
+            <ul>
+                <li><a href="#dashboard" class="active">Dashboard</a></li>
+                <li><a href="#inventory">My Inventory</a></li>
+                <li><a href="#matching">Match Queue</a></li>
+                <li><a href="#contracts">Trade Contracts</a></li>
+                <li><a href="#payments">Payment Escrow</a></li>
+                <li><a href="#catalog">Product Catalog</a></li>
+                <li><a href="#reports">Reports</a></li>
+            </ul>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Dashboard Stats -->
+            <section class="stats-panel">
+                <div class="stat-box">
+                    <h3>Total SKUs</h3>
+                    <div class="stat-number">64,247</div>
+                    <span class="stat-label">Active Items</span>
+                </div>
+                <div class="stat-box">
+                    <h3>Pending Matches</h3>
+                    <div class="stat-number">1,823</div>
+                    <span class="stat-label">Awaiting Review</span>
+                </div>
+                <div class="stat-box">
+                    <h3>Active Contracts</h3>
+                    <div class="stat-number">342</div>
+                    <span class="stat-label">In Progress</span>
+                </div>
+                <div class="stat-box">
+                    <h3>Settlement Time</h3>
+                    <div class="stat-number">18hrs</div>
+                    <span class="stat-label">Average</span>
+                </div>
+            </section>
+
+            <!-- Recommended Matches -->
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>AI-Recommended Matches</h2>
+                </div>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>SKU</th>
+                            <th>Product Description</th>
+                            <th>Your Position</th>
+                            <th>Quantity</th>
+                            <th>Match Score</th>
+                            <th>Counter Party</th>
+                            <th>Location</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="match-row high-confidence">
+                            <td>SKU-89234</td>
+                            <td>Tasmanian Oak Finger Joint Board 2400x600x18mm</td>
+                            <td><span class="badge-shortfall">SHORTFALL</span></td>
+                            <td>2,500 sheets</td>
+                            <td><span class="score-high">94%</span></td>
+                            <td>Trader TR-7821</td>
+                            <td>Melbourne, VIC</td>
+                            <td><button class="btn-primary">Generate Contract</button></td>
+                        </tr>
+                        <tr class="match-row medium-confidence">
+                            <td>SKU-45671</td>
+                            <td>Blum Clip Top Blumotion Hinges 110° Overlay</td>
+                            <td><span class="badge-surplus">SURPLUS</span></td>
+                            <td>1,200 units</td>
+                            <td><span class="score-medium">87%</span></td>
+                            <td>Trader TR-3294</td>
+                            <td>Sydney, NSW</td>
+                            <td><button class="btn-primary">Generate Contract</button></td>
+                        </tr>
+                        <tr class="match-row high-confidence">
+                            <td>SKU-12098</td>
+                            <td>MDF Board 2440x1220x16mm Moisture Resistant</td>
+                            <td><span class="badge-shortfall">SHORTFALL</span></td>
+                            <td>450 sheets</td>
+                            <td><span class="score-high">91%</span></td>
+                            <td>Trader TR-5542</td>
+                            <td>Brisbane, QLD</td>
+                            <td><button class="btn-primary">Generate Contract</button></td>
+                        </tr>
+                        <tr class="match-row low-confidence">
+                            <td>SKU-73421</td>
+                            <td>Hafele Drawer Runner Soft Close 450mm</td>
+                            <td><span class="badge-surplus">SURPLUS</span></td>
+                            <td>3,800 pairs</td>
+                            <td><span class="score-low">72%</span></td>
+                            <td>Trader TR-9103</td>
+                            <td>Perth, WA</td>
+                            <td><button class="btn-secondary">Review</button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Contract Workflow -->
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>Recent Trade Contracts</h2>
+                </div>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Contract ID</th>
+                            <th>Generated</th>
+                            <th>SKU</th>
+                            <th>Quantity</th>
+                            <th>Total Value</th>
+                            <th>Status</th>
+                            <th>Settlement ETA</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>CNT-2024-8734</td>
+                            <td>2024-11-04 09:23</td>
+                            <td>SKU-89234</td>
+                            <td>2,500 sheets</td>
+                            <td>$47,500.00</td>
+                            <td><span class="status-pending">Pending Approval</span></td>
+                            <td>22 hours</td>
+                            <td><button class="btn-approve">Approve</button></td>
+                        </tr>
+                        <tr>
+                            <td>CNT-2024-8733</td>
+                            <td>2024-11-04 08:15</td>
+                            <td>SKU-45671</td>
+                            <td>1,200 units</td>
+                            <td>$28,900.00</td>
+                            <td><span class="status-escrow">In Escrow</span></td>
+                            <td>14 hours</td>
+                            <td><button class="btn-view">View Details</button></td>
+                        </tr>
+                        <tr>
+                            <td>CNT-2024-8732</td>
+                            <td>2024-11-03 16:42</td>
+                            <td>SKU-12098</td>
+                            <td>450 sheets</td>
+                            <td>$89,250.00</td>
+                            <td><span class="status-complete">Settled</span></td>
+                            <td>Completed</td>
+                            <td><button class="btn-view">View Details</button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Payment Escrow System -->
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>Payment Escrow Dashboard</h2>
+                </div>
+                <div class="escrow-grid">
+                    <div class="escrow-card">
+                        <h3>Awaiting Payment</h3>
+                        <div class="escrow-amount">$156,420.00</div>
+                        <p>8 transactions pending</p>
+                    </div>
+                    <div class="escrow-card">
+                        <h3>In Escrow</h3>
+                        <div class="escrow-amount">$423,890.00</div>
+                        <p>15 transactions held</p>
+                        <button class="btn-secondary">Review Queue</button>
+                    </div>
+                    <div class="escrow-card">
+                        <h3>Pending Approval</h3>
+                        <div class="escrow-amount">$89,250.00</div>
+                        <p>2 require manual review</p>
+                        <button class="btn-warning">Human Review</button>
+                    </div>
+                    <div class="escrow-card">
+                        <h3>Released Today</h3>
+                        <div class="escrow-amount">$678,340.00</div>
+                        <p>23 transactions settled</p>
+                        <button class="btn-view">View Report</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Advanced Search -->
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>Product Catalog Search</h2>
+                </div>
+                <div class="search-section">
+                    <div class="search-bar">
+                        <input type="text" placeholder="Search 64,000+ SKUs by description, part number, or category..." class="search-input">
+                        <button class="btn-search">Search</button>
+                    </div>
+                    <div class="search-filters">
+                        <label>
+                            <input type="checkbox"> Geo-Optimized Results
+                        </label>
+                        <label>
+                            <input type="checkbox"> Duplicate Detection
+                        </label>
+                        <label>
+                            <input type="checkbox"> Similar Products
+                        </label>
+                        <select class="filter-select">
+                            <option>All Categories</option>
+                            <option>Sheet Materials</option>
+                            <option>Hardware & Fittings</option>
+                            <option>Edge Banding</option>
+                            <option>Veneers & Laminates</option>
+                            <option>Adhesives & Fasteners</option>
+                        </select>
+                        <select class="filter-select">
+                            <option>All Locations</option>
+                            <option>VIC - Melbourne</option>
+                            <option>NSW - Sydney</option>
+                            <option>QLD - Brisbane</option>
+                            <option>WA - Perth</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Data Integration Status -->
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>Data Integration Status</h2>
+                </div>
+                <div class="integration-grid">
+                    <div class="integration-row">
+                        <span class="system-name">ERP System A</span>
+                        <span class="sync-status status-ok">Synced 5 min ago</span>
+                        <span class="record-count">12,458 SKUs</span>
+                    </div>
+                    <div class="integration-row">
+                        <span class="system-name">ERP System B</span>
+                        <span class="sync-status status-ok">Synced 8 min ago</span>
+                        <span class="record-count">8,921 SKUs</span>
+                    </div>
+                    <div class="integration-row">
+                        <span class="system-name">Warehouse Mgmt - East</span>
+                        <span class="sync-status status-ok">Synced 3 min ago</span>
+                        <span class="record-count">15,673 SKUs</span>
+                    </div>
+                    <div class="integration-row">
+                        <span class="system-name">Legacy Inventory DB</span>
+                        <span class="sync-status status-warning">Synced 2 hrs ago</span>
+                        <span class="record-count">22,195 SKUs</span>
+                    </div>
+                    <div class="integration-row">
+                        <span class="system-name">+ 46 more systems</span>
+                        <span class="sync-status status-ok">All operational</span>
+                        <span class="record-count">105,000+ Total SKUs</span>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>&copy; 2024 Inventory Trading Group. All Rights Reserved.</p>
+            <p class="footer-tech">Powered by Azure Cloud | PCI-DSS Compliant | Monitoring: Datadog</p>
+        </footer>
+    </div>
+</body>
+</html>
