@@ -1,0 +1,501 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Inventory Trading Platform - Complete AWS Infrastructure'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+    AllowedValues:
+      - development
+      - staging
+      - production
+
+Resources:
+  # ==================== S3 Data Lake ====================
+  DataLakeBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'inventory-data-lake-${Environment}'
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: TransitionToIA
+            Status: Enabled
+            Transitions:
+              - TransitionInDays: 90
+                StorageClass: STANDARD_IA
+          - Id: TransitionToGlacier
+            Status: Enabled
+            Transitions:
+              - TransitionInDays: 365
+                StorageClass: GLACIER
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  # Delta Lake Storage
+  DeltaLakeZone:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'inventory-delta-lake-${Environment}'
+      VersioningConfiguration:
+        Status: Enabled
+
+  # ML Models Storage
+  MLModelsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'inventory-ml-models-${Environment}'
+      VersioningConfiguration:
+        Status: Enabled
+
+  # ==================== RDS Database ====================
+  InventoryDB:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceIdentifier: !Sub 'inventory-db-${Environment}'
+      Engine: postgres
+      EngineVersion: '15.3'
+      DBInstanceClass: db.r6g.xlarge
+      AllocatedStorage: 500
+      StorageType: gp3
+      MasterUsername: inventoryadmin
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DBPasswordSecret}:SecretString:password}}'
+      BackupRetentionPeriod: 30
+      PreferredBackupWindow: '03:00-04:00'
+      PreferredMaintenanceWindow: 'sun:04:00-sun:05:00'
+      MultiAZ: true
+      PubliclyAccessible: false
+      StorageEncrypted: true
+
+  # ==================== Glue Data Catalog & ETL ====================
+  GlueDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: inventory_data_lake
+        Description: 'Inventory data catalog for 100K+ SKUs across 50+ systems'
+
+  # Glue Crawler for automatic schema detection
+  InventoryCrawler:
+    Type: AWS::Glue::Crawler
+    Properties:
+      Name: inventory-data-crawler
+      Role: !GetAtt GlueCrawlerRole.Arn
+      DatabaseName: !Ref GlueDatabase
+      Targets:
+        S3Targets:
+          - Path: !Sub 's3://${DataLakeBucket}/raw/'
+      Schedule:
+        ScheduleExpression: 'cron(0 1 * * ? *)'
+
+  # Glue ETL Job
+  InventoryETLJob:
+    Type: AWS::Glue::Job
+    Properties:
+      Name: inventory-etl-pipeline
+      Role: !GetAtt GlueETLRole.Arn
+      Command:
+        Name: glueetl
+        ScriptLocation: !Sub 's3://${DataLakeBucket}/scripts/etl_pipeline.py'
+        PythonVersion: '3'
+      DefaultArguments:
+        '--TempDir': !Sub 's3://${DataLakeBucket}/temp/'
+        '--job-bookmark-option': 'job-bookmark-enable'
+        '--enable-metrics': 'true'
+        '--enable-continuous-cloudwatch-log': 'true'
+      MaxRetries: 2
+      Timeout: 120
+      GlueVersion: '4.0'
+      NumberOfWorkers: 10
+      WorkerType: G.1X
+
+  # ==================== Lambda Functions ====================
+
+  # Data Ingestion Lambda
+  DataIngestionFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'inventory-data-ingestion-${Environment}'
+      Runtime: python3.11
+      Handler: index.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 900
+      MemorySize: 3008
+      Environment:
+        Variables:
+          DATA_LAKE_BUCKET: !Ref DataLakeBucket
+          DELTA_LAKE_BUCKET: !Ref DeltaLakeZone
+          ENVIRONMENT: !Ref Environment
+
+  # ML Model Training Lambda
+  MLTrainingFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'inventory-ml-training-${Environment}'
+      Runtime: python3.11
+      Handler: ml_training.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 900
+      MemorySize: 10240
+      Environment:
+        Variables:
+          MODEL_BUCKET: !Ref MLModelsBucket
+          DATA_LAKE_BUCKET: !Ref DeltaLakeZone
+
+  # Web Scraping Lambda
+  WebScrapingFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'inventory-web-scraping-${Environment}'
+      Runtime: python3.11
+      Handler: scraping.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 900
+      MemorySize: 2048
+      Environment:
+        Variables:
+          DATA_LAKE_BUCKET: !Ref DataLakeBucket
+
+  # ==================== SageMaker for ML ====================
+  SageMakerNotebookInstance:
+    Type: AWS::SageMaker::NotebookInstance
+    Properties:
+      NotebookInstanceName: !Sub 'inventory-ml-notebook-${Environment}'
+      InstanceType: ml.t3.xlarge
+      RoleArn: !GetAtt SageMakerRole.Arn
+
+  # ==================== EventBridge for Scheduling ====================
+  ETLScheduleRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: inventory-etl-schedule
+      Description: 'Trigger ETL pipeline every hour'
+      ScheduleExpression: 'rate(1 hour)'
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt DataIngestionFunction.Arn
+          Id: DataIngestionTarget
+
+  MLTrainingScheduleRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: inventory-ml-training-schedule
+      Description: 'Retrain ML model daily'
+      ScheduleExpression: 'cron(0 2 * * ? *)'
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt MLTrainingFunction.Arn
+          Id: MLTrainingTarget
+
+  # ==================== ECS for Backend (Laravel) ====================
+  ECSCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub 'inventory-platform-${Environment}'
+      CapacityProviders:
+        - FARGATE
+        - FARGATE_SPOT
+
+  LaravelTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: inventory-laravel-app
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      Cpu: '2048'
+      Memory: '4096'
+      ExecutionRoleArn: !GetAtt ECSExecutionRole.Arn
+      TaskRoleArn: !GetAtt ECSTaskRole.Arn
+      ContainerDefinitions:
+        - Name: laravel-app
+          Image: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/inventory-laravel:latest'
+          PortMappings:
+            - ContainerPort: 8000
+              Protocol: tcp
+          Environment:
+            - Name: APP_ENV
+              Value: !Ref Environment
+            - Name: DB_HOST
+              Value: !GetAtt InventoryDB.Endpoint.Address
+            - Name: REDIS_HOST
+              Value: !GetAtt RedisCluster.PrimaryEndPoint.Address
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LaravelLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: laravel
+
+  LaravelService:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: inventory-laravel-service
+      Cluster: !Ref ECSCluster
+      TaskDefinition: !Ref LaravelTaskDefinition
+      DesiredCount: 3
+      LaunchType: FARGATE
+      LoadBalancers:
+        - ContainerName: laravel-app
+          ContainerPort: 8000
+          TargetGroupArn: !Ref LaravelTargetGroup
+
+  # ==================== ElastiCache Redis ====================
+  RedisCluster:
+    Type: AWS::ElastiCache::ReplicationGroup
+    Properties:
+      ReplicationGroupId: !Sub 'inventory-redis-${Environment}'
+      ReplicationGroupDescription: 'Redis cache for inventory platform'
+      Engine: redis
+      EngineVersion: '7.0'
+      CacheNodeType: cache.r6g.large
+      NumCacheClusters: 2
+      AutomaticFailoverEnabled: true
+      MultiAZEnabled: true
+      AtRestEncryptionEnabled: true
+      TransitEncryptionEnabled: true
+
+  # ==================== Application Load Balancer ====================
+  ApplicationLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub 'inventory-alb-${Environment}'
+      Type: application
+      Scheme: internet-facing
+      SecurityGroups:
+        - !Ref ALBSecurityGroup
+      Subnets:
+        - !Ref PublicSubnet1
+        - !Ref PublicSubnet2
+
+  LaravelTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: inventory-laravel-tg
+      Port: 8000
+      Protocol: HTTP
+      TargetType: ip
+      VpcId: !Ref VPC
+      HealthCheckPath: /api/health
+      HealthCheckIntervalSeconds: 30
+
+  # ==================== Secrets Manager ====================
+  DBPasswordSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub 'inventory-db-password-${Environment}'
+      Description: 'Database master password'
+      GenerateSecretString:
+        SecretStringTemplate: '{"username": "inventoryadmin"}'
+        GenerateStringKey: 'password'
+        PasswordLength: 32
+        ExcludeCharacters: '"@/\'
+
+  StripeAPIKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub 'stripe-api-key-${Environment}'
+      Description: 'Stripe API key for payment processing'
+
+  AlgoliaAPIKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub 'algolia-api-key-${Environment}'
+      Description: 'Algolia API key for semantic search'
+
+  # ==================== CloudWatch Logs ====================
+  LaravelLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/ecs/inventory-laravel-${Environment}'
+      RetentionInDays: 30
+
+  DatadogLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/datadog/inventory-${Environment}'
+      RetentionInDays: 90
+
+  # ==================== Cognito for Authentication ====================
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub 'inventory-traders-${Environment}'
+      AutoVerifiedAttributes:
+        - email
+      Schema:
+        - Name: email
+          Required: true
+          Mutable: false
+        - Name: trader_id
+          AttributeDataType: String
+          Mutable: true
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: inventory-web-app
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
+  # ==================== IAM Roles ====================
+  GlueCrawlerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: glue.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole
+      Policies:
+        - PolicyName: S3Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub '${DataLakeBucket}/*'
+
+  GlueETLRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: glue.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole
+
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: S3Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:*
+                Resource:
+                  - !GetAtt DataLakeBucket.Arn
+                  - !Sub '${DataLakeBucket.Arn}/*'
+
+  SageMakerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: sagemaker.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSageMakerFullAccess
+
+  ECSExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+
+  ECSTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+
+  # ==================== VPC ====================
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+
+  PublicSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: true
+
+  PublicSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: true
+
+  ALBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for ALB
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+
+Outputs:
+  DataLakeBucketName:
+    Value: !Ref DataLakeBucket
+    Description: S3 bucket for data lake
+
+  DatabaseEndpoint:
+    Value: !GetAtt InventoryDB.Endpoint.Address
+    Description: RDS database endpoint
+
+  LoadBalancerDNS:
+    Value: !GetAtt ApplicationLoadBalancer.DNSName
+    Description: Application Load Balancer DNS
+
+  RedisEndpoint:
+    Value: !GetAtt RedisCluster.PrimaryEndPoint.Address
+    Description: Redis cluster endpoint

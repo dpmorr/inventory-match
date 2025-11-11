@@ -1,0 +1,162 @@
+version: '3.8'
+
+services:
+  # Laravel Application
+  app:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: inventory-laravel
+    restart: unless-stopped
+    working_dir: /var/www
+    volumes:
+      - ../backend:/var/www
+      - ./php/php.ini:/usr/local/etc/php/php.ini
+    environment:
+      - APP_ENV=${APP_ENV:-production}
+      - APP_DEBUG=false
+      - DB_HOST=postgres
+      - DB_DATABASE=inventory
+      - DB_USERNAME=inventoryadmin
+      - DB_PASSWORD=${DB_PASSWORD}
+      - REDIS_HOST=redis
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_DEFAULT_REGION=${AWS_REGION:-us-east-1}
+      - ALGOLIA_APP_ID=${ALGOLIA_APP_ID}
+      - ALGOLIA_SECRET=${ALGOLIA_SECRET}
+      - STRIPE_KEY=${STRIPE_KEY}
+      - STRIPE_SECRET=${STRIPE_SECRET}
+    networks:
+      - inventory-network
+    depends_on:
+      - postgres
+      - redis
+
+  # Nginx Web Server
+  nginx:
+    image: nginx:alpine
+    container_name: inventory-nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+      - "443:443"
+    volumes:
+      - ../backend:/var/www
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./nginx/ssl:/etc/nginx/ssl
+    networks:
+      - inventory-network
+    depends_on:
+      - app
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: inventory-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: inventory
+      POSTGRES_USER: inventoryadmin
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - inventory-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventoryadmin"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: inventory-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - inventory-network
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ML Training Worker (Python)
+  ml-worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.python
+    container_name: inventory-ml-worker
+    restart: unless-stopped
+    volumes:
+      - ../ml_recommendation_engine.py:/app/ml_recommendation_engine.py
+      - ../ai_contract_generator.py:/app/ai_contract_generator.py
+    environment:
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_DEFAULT_REGION=${AWS_REGION:-us-east-1}
+      - DB_HOST=postgres
+      - DB_NAME=inventory
+      - DB_USER=inventoryadmin
+      - DB_PASSWORD=${DB_PASSWORD}
+    networks:
+      - inventory-network
+    depends_on:
+      - postgres
+      - redis
+
+  # Queue Worker for Background Jobs
+  queue:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: inventory-queue
+    restart: unless-stopped
+    working_dir: /var/www
+    volumes:
+      - ../backend:/var/www
+    command: php artisan queue:work --tries=3 --timeout=900
+    environment:
+      - APP_ENV=${APP_ENV:-production}
+      - DB_HOST=postgres
+      - REDIS_HOST=redis
+    networks:
+      - inventory-network
+    depends_on:
+      - app
+      - redis
+
+  # Datadog Agent for Monitoring
+  datadog:
+    image: datadog/agent:latest
+    container_name: inventory-datadog
+    restart: unless-stopped
+    environment:
+      - DD_API_KEY=${DATADOG_API_KEY}
+      - DD_SITE=datadoghq.com
+      - DD_LOGS_ENABLED=true
+      - DD_PROCESS_AGENT_ENABLED=true
+      - DD_APM_ENABLED=true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc/:/host/proc/:ro
+      - /sys/fs/cgroup/:/host/sys/fs/cgroup:ro
+    networks:
+      - inventory-network
+
+networks:
+  inventory-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  redis-data:
